@@ -1,0 +1,8 @@
+Makes use of Paul Hsieh's bstrlib; see LICENSE in ./lib.
+Makes use of raylib, which is under a permissive license, but deserves credit regardless.
+Makes use of Jeffery Myers' top-down lights raylib example code.
+
+Thanks to:
+* BadRAM for organizing & for code consultation;
+* Caitlin for being patient while I have been on this programming kick;
+* and the people at Framework for making a laptop I could enjoy developing with.

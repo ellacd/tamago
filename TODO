@@ -1,0 +1,16 @@
+DONE * Implement usage safeguards for entity property granting functions;
+	if the property is already present, the parameter-less function should do
+	nothing, but the "with parameters" function should overwrite entity parameters with
+	the specified ones.
+
+* Build test level to test collision on
+* Implement collision
+* Add a "torch" to the test level which has basic light properties
+	struct PropLight {
+		enum PropertyType type;
+		float radius_bright;
+		float radius_falloff;
+	}
+* Implement "shadow mask" to test above light implementation
+* Try drawing the rays before implementing the actual raycasting
+* NOW you can try masking based on rays.
