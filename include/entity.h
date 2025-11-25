@@ -44,6 +44,7 @@ Entity *t_entity_create(const char *name);
 Entity *t_entity_copy(const Entity *e);
 enum TRetCode t_entity_destroy(Entity *e);
 enum TRetCode t_entity_set_coords(Entity *e, Vector2 coords);
+#define t_entity_get_pos(e) t_entity_get_coords((e))
 Vector2 t_entity_get_coords(const Entity *e);
 uint32_t t_entity_get_id(const Entity *e);
 const char *t_entity_get_name(const Entity *e);
@@ -70,7 +71,8 @@ enum TRetCode t_entity_motor_set_accel(Entity *e, float accel);
 enum TRetCode t_entity_motor_set_decel(Entity *e, float decel);
 
 // Physics
-enum TRetCode t_entity_grant_physics(Entity *e);
+enum TRetCode t_entity_grant_physics_rec(Entity *e, Vector2 origin, float width, float height);
+enum TRetCode t_entity_grant_physics_circ(Entity *e, Vector2 origin, float radius);
 enum TRetCode t_entity_physics_set_collider_rec(Entity *e, Vector2 origin,
                                                 float width, float height);
 enum TRetCode t_entity_physics_set_collider_circ(Entity *e, Vector2 origin,
@@ -81,10 +83,11 @@ _Bool t_entity_check_collision_circ(const Entity *e, Vector2 pos, float radius);
 
 // Render(ability)
 _Bool t_entity_has_render(const Entity *e);
-enum TRetCode t_entity_grant_render(Entity *e);
-enum TRetCode t_entity_grant_render_with(Entity *e, Texture2D texture,
+enum TRetCode t_entity_grant_render_texture(Entity *e, Texture2D texture,
                                          Vector2 origin, float scale,
                                          Color tint);
+enum TRetCode t_entity_grant_render_rect(Entity *e, Rectangle r, Color c);
+enum TRetCode t_entity_grant_render_circ(Entity *e, float r, Color c);
 enum TRetCode t_entity_set_texture(Entity *e, Texture2D texture);
 enum TRetCode t_entity_set_texture_origin(Entity *e, Vector2 origin);
 Texture2D t_entity_get_texture(const Entity *e);
@@ -95,8 +98,11 @@ enum TRetCode t_entity_draw(const Entity *e);
 _Bool t_entity_has_facing(const Entity *e);
 enum TRetCode t_entity_grant_facing(Entity *e);
 enum TRetCode t_entity_set_facing(Entity *e, float facing);
-float t_entity_get_facing(const Entity *e);
-float t_entity_facing_to_clockwise_degrees(float facing);
+#define t_entity_get_facing(e) t_entity_get_facing_rads((e))
+float t_entity_get_facing_rads(const Entity *e);
+float t_entity_get_facing_degrees(const Entity *e);
+enum TRetCode t_entity_turn_towards(Entity *e, Vector2 target,
+                                    float rps, float dt);
 
 // Vision (implies facing)
 enum TRetCode t_entity_grant_vision(Entity *e);

@@ -80,10 +80,16 @@ enum TRetCode t_scene_set_bg_texture(Scene *s, Texture2D bg)
   return TAMAGO_OK;
 }
 
-const Texture2D t_scene_get_bg_texture(Scene *s)
+const Texture2D t_scene_get_bg_texture(const Scene *s)
 {
   if (!s) return (Texture2D){0};
   return s->bg;
+}
+
+void t_scene_draw_bg(const Scene *s)
+{
+  DrawTexturePro(s->bg, (Rectangle){0, 0, 1e6, 1e6},
+                 (Rectangle){-1e6, -1e6, 1e6, 1e6}, (Vector2){0}, 0.0f, WHITE);
 }
 
 // Entities

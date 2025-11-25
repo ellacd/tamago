@@ -480,12 +480,87 @@ enum TRetCode t_entity_motor_set_decel(Entity *e, float decel)
 }
 
 // Physics
-enum TRetCode t_entity_grant_physics(Entity *e);
+enum TRetCode t_entity_grant_physics_rec(Entity *e, Vector2 origin,
+                                         float width, float height)
+{
+  Property *prop;
+  if (!e) return TAMAGO_NULL_ARG;
+  prop = t_entity_get_property(e, PROPERTY_PHYSICS);
+  if (prop && prop->common.type == PROPERTY_PHYSICS) {
+    return TAMAGO_OK;
+  }
+  prop = malloc(sizeof(PropPhysics));
+  prop->common.type = PROPERTY_PHYSICS;
+  prop->physics.blocks_light = true;
+  prop->physics.is_solid = true;
+  prop->physics.collider.common.type = COLLIDER_REC;
+  prop->physics.collider.rec.c.origin = origin;
+  prop->physics.collider.rec.width = width;
+  prop->physics.collider.rec.height = height;
+  t_entity_set_property(e, prop);
+  return TAMAGO_OK;
+}
+
+enum TRetCode t_entity_grant_physics_circ(Entity *e, Vector2 origin,
+                                                 float radius)
+{
+  Property *prop;
+  if (!e) return TAMAGO_NULL_ARG;
+  prop = t_entity_get_property(e, PROPERTY_PHYSICS);
+  if (prop && prop->common.type == PROPERTY_PHYSICS) {
+    return TAMAGO_OK;
+  }
+  prop = malloc(sizeof(PropPhysics));
+  prop->common.type = PROPERTY_PHYSICS;
+  prop->physics.blocks_light = true;
+  prop->physics.is_solid = true;
+  prop->physics.collider.common.type = COLLIDER_REC;
+  prop->physics.collider.rec.c.origin = origin;
+  prop->physics.collider.circ.radius = radius;
+  t_entity_set_property(e, prop);
+  return TAMAGO_OK;
+}
+
 enum TRetCode t_entity_physics_set_collider_rec(Entity *e, Vector2 origin,
                                                 float width, float height);
 enum TRetCode t_entity_physics_set_collider_circ(Entity *e, Vector2 origin,
                                                  float radius);
-_Bool t_entity_check_collision(const Entity *e1, const Entity *e2);
+
+_Bool t_entity_check_collision(const Entity *e1, const Entity *e2)
+{
+  Property *p1, *p2;
+  if (!e1 || !e2) return false;
+  p1 = t_entity_get_property(e1, PROPERTY_PHYSICS);
+  p2 = t_entity_get_property(e2, PROPERTY_PHYSICS);
+  if (!p1 || !p2) return false;
+  if (p1->physics.collider.common.type == COLLIDER_REC) {
+    if (p2->physics.collider.common.type == COLLIDER_REC) {
+      
+    } else if (p2->physics.collider.common.type == COLLIDER_CIRC) {
+      
+    } else if (p2->physics.collider.common.type == COLLIDER_POINT) {
+      
+    }
+  } else if (p1->physics.collider.common.type == COLLIDER_CIRC) {
+    if (p2->physics.collider.common.type == COLLIDER_REC) {
+      
+    } else if (p2->physics.collider.common.type == COLLIDER_CIRC) {
+      
+    } else if (p2->physics.collider.common.type == COLLIDER_POINT) {
+      
+    }
+  } else if (p1->physics.collider.common.type == COLLIDER_POINT) {
+    if (p2->physics.collider.common.type == COLLIDER_REC) {
+      
+    } else if (p2->physics.collider.common.type == COLLIDER_CIRC) {
+      
+    } else if (p2->physics.collider.common.type == COLLIDER_POINT) {
+      
+    }
+  } else {
+    return TAMAGO_INVALID;
+  }
+}
 _Bool t_entity_check_collision_rec(const Entity *e, Rectangle r);
 _Bool t_entity_check_collision_circ(const Entity *e, Vector2 pos, float radius);
 

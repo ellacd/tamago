@@ -13,7 +13,8 @@ typedef void Scene;
 Scene *t_scene_create(void);
 enum TRetCode t_scene_destroy(Scene *s);
 enum TRetCode t_scene_set_bg_texture(Scene *s, Texture2D bg);
-const Texture2D t_scene_get_bg_texture(Scene *s);
+const Texture2D t_scene_get_bg_texture(const Scene *s);
+void t_scene_draw_bg(const Scene *s);
 
 // Entities inside
 enum TRetCode t_scene_add_entity(Scene *s, Entity *e);
