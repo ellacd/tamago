@@ -1,11 +1,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <math.h>
 #include "raylib.h"
-#include "nori_str.h"
-#include "raymath.h"
 #include "tamago.h"
 
 typedef struct Entity Entity;
@@ -19,7 +18,7 @@ typedef struct PropertyList PropertyList;
 struct Entity {
   const char *name;
   uint32_t id;
-  Vector2 coords;
+  Vector2 pos;
   PropertyList *props;
 };
 
@@ -30,20 +29,22 @@ struct PropertyList {
 };
 
 // Colliders for Physics property
+typedef struct ColliderCommon ColliderCommon;
 struct ColliderCommon {
   enum ColliderType type;
+  Vector2 origin;
 };
 
+typedef struct ColliderRec ColliderRec;
 struct ColliderRec {
-  enum ColliderType type;
-  Vector2 origin;
+  struct ColliderCommon c;
   float width;
   float height;
 };
 
+typedef struct ColliderCirc ColliderCirc;
 struct ColliderCirc {
-  enum ColliderType type;
-  Vector2 origin;
+  struct ColliderCommon c;
   float radius;
 };
 
@@ -54,13 +55,14 @@ union Collider {
 };
 
 // PROPERTIES
+typedef struct PropCommon PropCommon;
 struct PropCommon {
   enum PropertyType type;
 };
 
 typedef struct PropMotile PropMotile;
 struct PropMotile {
-  enum PropertyType type;
+  struct PropCommon common;
   float speed;
   float direction;
   float accel_amt;
@@ -69,7 +71,7 @@ struct PropMotile {
 
 typedef struct PropMotor PropMotor;
 struct PropMotor {
-  enum PropertyType type;
+  struct PropCommon common;
   float max_speed;
   float accel;
   float decel;
@@ -77,30 +79,48 @@ struct PropMotor {
 
 typedef struct PropPhysics PropPhysics;
 struct PropPhysics {
-  enum PropertyType type;
+  struct PropCommon common;
   union Collider collider;
   _Bool is_solid;
   _Bool blocks_light;
 };
 
-typedef struct PropRender PropRender;
-struct PropRender {
-  enum PropertyType type;
-  Texture2D texture;
+typedef struct PropRenderCommon PropRenderCommon;
+struct PropRenderCommon {
+  struct PropCommon common;
+  enum RenderType type;
   Vector2 origin;
   float scale;
-  Color tint;
+  Color color;
+};
+
+typedef struct PropRenderTexture PropRenderTexture;
+struct PropRenderTexture {
+  struct PropRenderCommon common;
+  Texture2D texture;
+};
+
+typedef struct PropRenderRect PropRenderRect;
+struct PropRenderRect {
+  struct PropRenderCommon common;
+  Rectangle r;
+};
+
+typedef struct PropRenderCirc PropRenderCirc;
+struct PropRenderCirc {
+  struct PropRenderCommon common;
+  float radius;
 };
 
 typedef struct PropFacing PropFacing;
 struct PropFacing {
-  enum PropertyType type;
+  struct PropCommon common;
   float facing;
 };
 
 typedef struct PropVision PropVision;
 struct PropVision {
-  enum PropertyType type;
+  struct PropCommon common;
   float fov; // 0 to 2pi;
 };
 
@@ -109,7 +129,10 @@ union Property {
   struct PropMotile motile;
   struct PropMotor motor;
   struct PropPhysics physics;
-  struct PropRender render;
+  struct PropRenderCommon render;
+  struct PropRenderTexture render_tex;
+  struct PropRenderRect render_rect;
+  struct PropRenderCirc render_circ;
   struct PropFacing facing;
   struct PropVision vision;
 };
@@ -124,7 +147,7 @@ Entity *t_entity_create(const char *name)
 {
   static uint32_t next_id = 1;
   Entity *e = malloc(sizeof(*e));
-  e->coords = (Vector2){0, 0};
+  e->pos = (Vector2){0, 0};
   e->props = NULL;
   e->name = name;
   e->id = next_id++;
@@ -142,13 +165,13 @@ const char *t_entity_get_name(const Entity *e)
 enum TRetCode t_entity_set_coords(Entity *e, Vector2 coords)
 {
   if (!e) return TAMAGO_NULL_ARG;
-  e->coords = coords;
+  e->pos = coords;
   return TAMAGO_OK;
 }
 
 Vector2 t_entity_get_coords(const Entity *e)
 {
-  return e ? e->coords : (Vector2) {0};
+  return e ? e->pos : (Vector2) {0};
 }
 
 enum TRetCode t_entity_update(Entity *e, float dt)
@@ -160,8 +183,8 @@ enum TRetCode t_entity_update(Entity *e, float dt)
     float dx, dy;
     dx = p->motile.speed * cos(p->motile.direction);
     dy = p->motile.speed * sin(p->motile.direction);
-    e->coords.x += dx * dt;
-    e->coords.y += dy * dt; // Convert from cartesian coords to screen coords
+    e->pos.x += dx * dt;
+    e->pos.y += dy * dt; // Convert from cartesian coords to screen coords
   }
   return TAMAGO_OK;
 }
@@ -176,42 +199,34 @@ _Bool t_entity_has_render(const Entity *e)
   return (_Bool) t_entity_get_property(e, PROPERTY_RENDER);
 }
 
-enum TRetCode t_entity_grant_render(Entity *e)
-{
-  if (t_entity_has_render(e)) return TAMAGO_OK;
-  else return t_entity_grant_render_with(e, (Texture2D){0}, (Vector2){0},
-                                         1.0f, WHITE);
-}
-
-enum TRetCode t_entity_grant_render_with(Entity *e, Texture2D texture,
+enum TRetCode t_entity_grant_render_texture(Entity *e, Texture2D texture,
                                          Vector2 origin, float scale,
                                          Color tint)
 {
-  Property *prop;
+  PropRenderTexture *prop;
   if (!e) return TAMAGO_NULL_ARG;
-  prop = t_entity_get_property(e, PROPERTY_RENDER);
-  if (prop && prop->common.type == PROPERTY_RENDER) {
-    prop->render.texture = texture;
-    prop->render.origin = origin;
-    prop->render.scale = scale;
-    prop->render.tint = tint;
-    return TAMAGO_OK;
+  prop = (PropRenderTexture *) t_entity_get_property(e, PROPERTY_RENDER);
+  if (!prop) {
+    prop = malloc(sizeof(PropRenderTexture));
+    ((PropCommon *) prop)->type = PROPERTY_RENDER;
+    ((PropRenderCommon *) prop)->type = RENDER_TEXTURE;
   }
-  prop = malloc(sizeof(PropRender));
-  prop->render.type = PROPERTY_RENDER;
-  prop->render.texture = texture;
-  prop->render.origin = origin;
-  prop->render.scale = scale;
-  prop->render.tint = tint;
-  t_entity_set_property(e, prop);
+  prop->texture = texture;
+  prop->common.origin = origin;
+  prop->common.scale = scale;
+  prop->common.color = tint;
+  t_entity_set_property(e, (Property *) prop);
   return TAMAGO_OK;
 }
 
+enum TRetCode t_entity_grant_render_rect(Entity *e, Rectangle r, Color c);
+enum TRetCode t_entity_grant_render_circ(Entity *e, float r, Color c);
+
 enum TRetCode t_entity_set_texture(Entity *e, Texture2D texture)
 {
-  PropRender *prop;
+  PropRenderTexture *prop;
   if (!e) return TAMAGO_NULL_ARG;
-  prop = (PropRender *) t_entity_get_property(e, PROPERTY_RENDER);
+  prop = (PropRenderTexture *) t_entity_get_property(e, PROPERTY_RENDER);
   if (!prop) return TAMAGO_NOT_FOUND;
   prop->texture = texture;
   return TAMAGO_OK;
@@ -219,49 +234,62 @@ enum TRetCode t_entity_set_texture(Entity *e, Texture2D texture)
 
 enum TRetCode t_entity_set_texture_origin(Entity *e, Vector2 origin)
 {
-  PropRender *prop;
+  PropRenderTexture *prop;
   if (!e) return TAMAGO_NULL_ARG;
-  prop = (PropRender *) t_entity_get_property(e, PROPERTY_RENDER);
+  prop = (PropRenderTexture *) t_entity_get_property(e, PROPERTY_RENDER);
   if (!prop) return TAMAGO_NOT_FOUND;
-  prop->origin = origin;
+  ((PropRenderCommon *) prop)->origin = origin;
   return TAMAGO_OK;
 }
 
 Texture2D t_entity_get_texture(const Entity *e)
 {
-  PropRender *prop;
+  PropRenderTexture *prop;
   if (!e) return TEXTURE_MISSING;
-  prop = (PropRender *) t_entity_get_property(e, PROPERTY_RENDER);
+  prop = (PropRenderTexture *) t_entity_get_property(e, PROPERTY_RENDER);
   if (!prop) return TEXTURE_MISSING;
   return prop->texture;
 }
 
 Vector2 t_entity_get_texture_origin(const Entity *e)
 {
-  PropRender *prop;
+  PropRenderTexture *prop;
   if (!e) return (Vector2){0};
-  prop = (PropRender *) t_entity_get_property(e, PROPERTY_RENDER);
+  prop = (PropRenderTexture *) t_entity_get_property(e, PROPERTY_RENDER);
   if (!prop) return (Vector2){0};
-  return prop->origin;
+  return ((PropRenderCommon *) prop)->origin;
 }
 
 enum TRetCode t_entity_draw(const Entity *e)
 {
-  PropRender *prop;
+  Property p;
   if (!e) return TAMAGO_NULL_ARG;
-  prop = (PropRender *) t_entity_get_property(e, PROPERTY_RENDER);
-  if (!prop || prop->type != PROPERTY_RENDER) return TAMAGO_NOT_FOUND;
-
-  // Raylib facing has 0 = up; our facing is mathy, so we have 0 = right
-  // CAUTION: Raylib might count facing clockwise, but we do it CCW
-  DrawTexturePro(prop->texture,
-                 (Rectangle){0, 0, prop->texture.width, prop->texture.height},
-                 (Rectangle){e->coords.x, e->coords.y,
-                             prop->texture.width, prop->texture.height},
-                 prop->origin,
-                 t_entity_facing_to_clockwise_degrees(t_entity_get_facing(e)),
-                 prop->tint
-  );
+  p = *t_entity_get_property(e, PROPERTY_RENDER);
+  switch(p.render.type) {
+  case RENDER_TEXTURE:
+    // Raylib facing has 0 = up; our facing is mathy, so we have 0 = right
+    // CAUTION: Raylib might count facing clockwise, but we do it CCW
+    // Scale unimplemented for textures.
+    DrawTexturePro(p.render_tex.texture,
+                   (Rectangle){0, 0, p.render_tex.texture.width, p.render_tex.texture.height},
+                   (Rectangle){e->pos.x, e->pos.y,
+                               p.render_tex.texture.width, p.render_tex.texture.height},
+                   p.render.origin,
+                   t_entity_get_facing_degrees(e),
+                   p.render.color);
+    break;
+  case RENDER_RECT:
+    DrawRectanglePro(p.render_rect.r,
+                    p.render.origin,
+    t_entity_get_facing_degrees(e),
+    p.render.color);
+    break;
+  case RENDER_CIRC:
+    DrawCircleV(p.render.origin, p.render_circ.radius, p.render.color);
+    break;
+  default:
+    return TAMAGO_NOT_FOUND;    
+  }
   return TAMAGO_OK;
 }
 
@@ -272,7 +300,7 @@ enum TRetCode t_entity_grant_motile(Entity *e)
   if (!e) return TAMAGO_NULL_ARG;
   if (t_entity_is_motile(e)) return TAMAGO_OK;
   prop = malloc(sizeof(PropMotile));
-  prop->motile.type = PROPERTY_MOTILE;
+  prop->common.type = PROPERTY_MOTILE;
   prop->motile.direction = 0;
   prop->motile.speed = 0;
   t_entity_set_property(e, prop);
@@ -355,7 +383,7 @@ enum TRetCode t_entity_grant_motor_with(Entity *e, float max_speed,
   prop = t_entity_get_property(e, PROPERTY_MOTILE);
   if (!prop) t_entity_grant_motile(e);
   prop = malloc(sizeof(PropMotor));
-  prop->motor.type = PROPERTY_MOTOR;
+  prop->common.type = PROPERTY_MOTOR;
   prop->motor.max_speed = max_speed;
   prop->motor.accel = accel;
   prop->motor.decel = decel;
@@ -471,7 +499,7 @@ enum TRetCode t_entity_grant_facing(Entity *e)
     return TAMAGO_OK;
   }
   prop = malloc(sizeof(PropFacing));
-  prop->facing.type = PROPERTY_FACING;
+  prop->common.type = PROPERTY_FACING;
   prop->facing.facing = 0.0f;
   t_entity_set_property(e, prop);
   return TAMAGO_OK;
@@ -487,26 +515,64 @@ enum TRetCode t_entity_set_facing(Entity *e, float facing)
   PropFacing *prop;
   if (!e) return TAMAGO_NULL_ARG;
   prop = (PropFacing *)t_entity_get_property(e, PROPERTY_FACING);
-  if (!prop || prop->type != PROPERTY_FACING) return TAMAGO_NOT_FOUND;
+  if (!prop || prop->common.type != PROPERTY_FACING) return TAMAGO_NOT_FOUND;
+  facing = fmod(facing, 2*PI);
   if (facing < 0) facing = 2*PI + facing;
   prop->facing = facing;
   return TAMAGO_OK;
 }
 
-float t_entity_get_facing(const Entity *e)
+float t_entity_get_facing_rads(const Entity *e)
 {
   PropFacing *prop;
   if (!e) return 0.0f;
   prop = (PropFacing *)t_entity_get_property(e, PROPERTY_FACING);
-  if (!prop || prop->type != PROPERTY_FACING) return 0.0f;
+  if (!prop || prop->common.type != PROPERTY_FACING) return 0.0f;
   return prop->facing;
 }
 
-float t_entity_facing_to_clockwise_degrees(float facing)
+float t_entity_get_facing_degrees(const Entity *e)
 {
-  facing = facing * 180 / PI;
-  facing = 90 - facing;
-  return facing;
+  return 90 - (t_entity_get_facing_rads(e) * 180 / PI);
+}
+
+// funny behaviour I noticed and left in: if rps is negative, entity will turn
+// away from the target and wobble a bit
+enum TRetCode t_entity_turn_towards(Entity *e, Vector2 target,
+                                    float rps, float dt)
+{
+  float my_dir, target_dir, diff;
+  char *debug_buf;
+  if (!e) return TAMAGO_NULL_ARG;
+  my_dir = t_entity_get_facing(e);
+
+  // Parametrize target direction in terms of current direction
+  target_dir = atan2(-(target.y - e->pos.y), (target.x - e->pos.x));
+  if (target_dir < 0) target_dir += 2*PI;
+  diff = target_dir - my_dir;
+
+  // turn "rotations" per second into "rads" per second! tee-hee
+  rps *= 2*PI;
+
+  if (fabs(diff) < fabs(rps * dt)) {
+    t_entity_set_facing(e, my_dir + diff);
+  } else {
+    if ((diff < 0 && -PI < diff)||(diff > 0 && PI < diff)) {
+      rps = -rps;
+    }
+    t_entity_set_facing(e, my_dir + rps * dt);
+  }
+
+  if(IsKeyDown(KEY_P) || IsKeyPressed(KEY_O)) {
+    debug_buf = malloc(64);
+    snprintf(debug_buf, 64, "Entity:\t%.1f\t\tTarget:\t%.1f\n", my_dir, target_dir);
+    tdebug_pin_cstr(0, debug_buf);
+    snprintf(debug_buf, 64, "Diff: %.1f\t\tNew facing: %.1f\n", diff, my_dir + rps * dt);
+    tdebug_pin_cstr(1, debug_buf);
+    free(debug_buf);
+  }
+
+  return TAMAGO_OK;
 }
 
 // Vision
@@ -521,7 +587,7 @@ enum TRetCode t_entity_grant_vision(Entity *e)
   prop = t_entity_get_property(e, PROPERTY_FACING);
   if (!prop || prop->common.type != PROPERTY_FACING) t_entity_grant_facing(e);
   prop = malloc(sizeof(PropVision));
-  prop->vision.type = PROPERTY_VISION;
+  prop->vision.common.type = PROPERTY_VISION;
   prop->vision.fov = PI;
   t_entity_set_property(e, prop);
   return TAMAGO_OK;
